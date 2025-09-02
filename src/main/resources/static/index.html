@@ -1,0 +1,125 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8"/>
+    <title>eCFR Analyzer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+  <body>
+    <div class="container">
+        <h1>eCFR Analyzer</h1>
+        <div class="form-row">
+            <div class="col">
+                <input type="text" id="title" class="form-control" placeholder="Title">
+            </div>
+            <div class="col">
+                <input type="text" id="date" class="form-control" placeholder="Date (YYYY-MM-DD)">
+            </div>
+            <div class="col">
+                <button id="ingest-api" class="btn btn-primary">Ingest from API</button>
+            </div>
+        </div>
+        <br>
+        <button id="ingest" class="btn btn-secondary">Ingest Mock Data</button>
+
+        <h2>Metrics</h2>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Agency</th>
+                    <th>Word Count</th>
+                    <th>Checksum (SHA256)</th>
+                    <th>Readability</th>
+                    <th>Churn</th>
+                    <th>History</th>
+                </tr>
+            </thead>
+            <tbody id="metrics-table">
+            </tbody>
+        </table>
+
+        <h2>Historical Analysis</h2>
+        <canvas id="history-chart"></canvas>
+    </div>
+
+    <script>
+      let historyChart;
+
+      async function loadMetrics(){
+        const res = await fetch('/api/metrics');
+        const data = await res.json();
+        const tableBody = document.getElementById('metrics-table');
+        tableBody.innerHTML = '';
+        for (const m of data){
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${m.agency.name}</td>
+                <td>${m.wordCount}</td>
+                <td>${m.checksumSha256}</td>
+                <td>${m.readability}</td>
+                <td>${m.churn}</td>
+                <td><button class="btn btn-sm btn-info" onclick="showHistory(${m.agency.id})">View History</button></td>
+            `;
+            tableBody.appendChild(row);
+        }
+      }
+
+      async function showHistory(agencyId) {
+        const res = await fetch(`/api/history/${agencyId}`);
+        const data = await res.json();
+
+        const labels = data.map(d => new Date(d.createdAt).toLocaleDateString());
+        const added = data.map(d => d.addedCount);
+        const modified = data.map(d => d.modifiedCount);
+        const removed = data.map(d => d.removedCount);
+
+        if (historyChart) {
+            historyChart.destroy();
+        }
+
+        historyChart = new Chart(document.getElementById('history-chart'), {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Added',
+                        data: added,
+                        borderColor: 'green',
+                        fill: false
+                    },
+                    {
+                        label: 'Modified',
+                        data: modified,
+                        borderColor: 'orange',
+                        fill: false
+                    },
+                    {
+                        label: 'Removed',
+                        data: removed,
+                        borderColor: 'red',
+                        fill: false
+                    }
+                ]
+            }
+        });
+      }
+
+      document.getElementById('ingest').onclick = async () => {
+        await fetch('/api/ingest', {method:'POST'});
+        loadMetrics();
+      };
+
+      document.getElementById('ingest-api').onclick = async () => {
+        const title = document.getElementById('title').value;
+        const date = document.getElementById('date').value;
+        await fetch(`/api/ingest/api?title=${title}&date=${date}`, {method:'POST'});
+        loadMetrics();
+      };
+
+      loadMetrics();
+    </script>
+  </body>
+</html>
